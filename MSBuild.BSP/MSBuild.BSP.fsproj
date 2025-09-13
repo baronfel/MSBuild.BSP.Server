@@ -14,10 +14,12 @@
 
 
   <ItemGroup>
+    <PackageReference Include="FSharp.Core" />
     <PackageReference Include="Microsoft.Build.Locator" />
     <PackageReference Include="Microsoft.Build" ExcludeAssets="runtime" />
     <PackageReference Include="Microsoft.Build.Framework" ExcludeAssets="runtime" />
     <PackageReference Include="Microsoft.Build.Utilities.Core" ExcludeAssets="runtime" />
+    <PackageReference Include="Nerdbank.Streams" />
     <PackageReference Include="StreamJsonRpc" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>

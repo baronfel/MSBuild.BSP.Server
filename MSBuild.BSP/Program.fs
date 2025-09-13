@@ -6,6 +6,7 @@ open StreamJsonRpc
 open BuildServerProtocol
 open MSBuild.BSP.Abstractions
 open MSBuild.BSP.Server
+open Nerdbank.Streams
 
 [<EntryPoint>]
 let main args =
@@ -14,11 +15,11 @@ let main args =
 
         let server = new MSBuildBspServer()
 
-        use jsonRpc = JsonRpc.Attach(Console.OpenStandardInput(), Console.OpenStandardOutput(), server)
-
-        jsonRpc.StartListening()
-
-        jsonRpc.Completion.Wait()
+        use duplexStream = FullDuplexStream.Splice(Console.OpenStandardInput(), Console.OpenStandardOutput())
+        let rpc = new JsonRpc(duplexStream)
+        rpc.AddLocalRpcTarget(server, JsonRpcTargetOptions(UseSingleObjectParameterDeserialization = true)) |> ignore
+        rpc.StartListening()
+        rpc.Completion.Wait()
 
         0
     with
