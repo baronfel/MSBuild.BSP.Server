@@ -6,6 +6,7 @@ open System.Threading.Tasks
 open BuildServerProtocol
 open MSBuild.BSP.Abstractions
 open MSBuild.BSP.Providers
+open System.Collections.Generic
 
 type MSBuildBspServer() =
     let mutable rootDirectory = ""
@@ -87,14 +88,28 @@ type MSBuildBspServer() =
                     try
                         let uri = Uri(targetId.Uri)
                         let projectPath = uri.LocalPath.Split('#').[0]
-                        let targetName = if uri.LocalPath.Contains('#') then uri.LocalPath.Split('#').[1] else "Build"
+                        let queryDict = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query)
+                        let targetNames = 
+                            match queryDict.TryGetValue("target") with
+                            | true, values -> values.ToArray()
+                            | false, _ -> [| |]
+
+                        let globalProperties = 
+                            // build a dictionary of global properties from the query parameters
+                            // by converting any list of values into a semicolon-separated string
+                            queryDict
+                            |> Seq.choose (fun kvp -> 
+                                if kvp.Key <> "target" then
+                                    Some (kvp.Key, String.Join(";", kvp.Value))
+                                else
+                                    None
+                            )
+                            |> dict
 
                         let target = {
                             ProjectFile = projectPath
-                            TargetName = targetName
-                            Framework = None
-                            Configuration = Some "Debug"
-                            Platform = Some "AnyCPU"
+                            TargetNames = targetNames
+                            GlobalProperties = globalProperties
                         }
 
                         let! diagnostics = comp.CompileTarget(target)
@@ -107,14 +122,15 @@ type MSBuildBspServer() =
                             Column = 1
                             EndLine = 1
                             EndColumn = 1
-                            Severity = Microsoft.Build.Framework.LoggerVerbosity.Quiet
+                            Severity = Severity.Error
                             Code = "BSP0001"
                             Message = $"Failed to compile target {targetId.Uri}: {ex.Message}"
                             Project = targetId.Uri
                         }
+                        
                         allDiagnostics.Add(diagnostic)
 
-                let hasErrors = allDiagnostics |> Seq.exists (fun d -> d.Severity = Microsoft.Build.Framework.LoggerVerbosity.Quiet)
+                let hasErrors = allDiagnostics |> Seq.exists (fun d -> d.Severity = Severity.Error)
 
                 return {
                     OriginId = parameters.OriginId

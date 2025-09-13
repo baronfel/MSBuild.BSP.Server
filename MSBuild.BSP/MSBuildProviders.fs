@@ -17,23 +17,70 @@ type MSBuildProjectProvider(rootDirectory: string) =
         member _.LoadProject(projectPath: string) =
             projectCollection.LoadProject(projectPath)
 
+        /// Computes a common set of 'pivots' for the given project
         member _.GetProjectTargets(projectPath: string) =
             let project = projectCollection.LoadProject(projectPath)
+            // the common pivots are Platform, Configuration, TargetFrameworks and RuntimeIdentifiers
+            let platforms = 
+                [|"AnyCPU"|] // technically we should read the "AvailablePlatforms" property, but we're being a little opinionated
+            let configurations = 
+                match project.GetPropertyValue("Configurations") with
+                | null | "" -> [|"Debug"; "Release"|]
+                | configurations -> configurations.Split(';')
             let frameworks =
-                match project.GetPropertyValue("TargetFrameworks") with
-                | "" -> [| project.GetPropertyValue("TargetFramework") |]
-                | frameworks -> frameworks.Split(';')
+                match project.GetPropertyValue("TargetFrameworks"), project.GetPropertyValue("TargetFramework") with
+                | null, null -> [||]
+                | null, framework -> [| framework |]
+                | frameworks, _ -> frameworks.Split(';')
+            let runtimeIdentifiers =
+                match project.GetPropertyValue("RuntimeIdentifiers"), project.GetPropertyValue("RuntimeIdentifier") with
+                | null, null -> [||]
+                | null, rid -> [| rid |]
+                | rids, _ -> rids.Split(';')
 
-            frameworks
-            |> Array.filter (not << String.IsNullOrEmpty)
-            |> Array.map (fun framework ->
+            // Create a target for each combination of the pivots
+            
+            let targetLists = 
+                [|
+                    [||] // the project's default target
+                    [|"Build"|]
+                    [|"Rebuild"|]
+                    [|"Clean"|]
+                    [|"Publish"|]
+                |]
+
+            let createTarget (targetNames: string[], platform: string, configuration: string, framework: string option, rid: string option) =
+                let globalProperties = Dictionary<string, string>(4)
+                globalProperties.["Configuration"] <- configuration
+                globalProperties.["Platform"] <- platform
+                framework |> Option.iter (fun f -> globalProperties.["TargetFramework"] <- f)
+                rid |> Option.iter (fun r -> globalProperties.["RuntimeIdentifier"] <- r)
+
                 {
                     ProjectFile = projectPath
-                    TargetName = "Build"
-                    Framework = if String.IsNullOrEmpty(framework) then None else Some framework
-                    Configuration = Some "Debug"
-                    Platform = Some "AnyCPU"
-                })
+                    TargetNames = targetNames
+                    GlobalProperties = globalProperties
+                }
+            
+            let targets =
+                [| 
+                    for platform in platforms do
+                        for configuration in configurations do
+                            for targetNames in targetLists do
+                                if frameworks.Length = 0 && runtimeIdentifiers.Length = 0 then
+                                    yield createTarget (targetNames, platform, configuration, None, None)
+                                elif frameworks.Length > 0 && runtimeIdentifiers.Length = 0 then
+                                    for framework in frameworks do
+                                        yield createTarget (targetNames, platform, configuration, Some framework, None)
+                                elif frameworks.Length = 0 && runtimeIdentifiers.Length > 0 then
+                                    for rid in runtimeIdentifiers do
+                                        yield createTarget (targetNames, platform, configuration, None, Some rid)
+                                else
+                                    for framework in frameworks do
+                                        for rid in runtimeIdentifiers do
+                                            yield createTarget (targetNames, platform, configuration, Some framework, Some rid)
+                |]
+            targets
 
         member _.GetProjectDependencies(projectPath: string) =
             let project = projectCollection.LoadProject(projectPath)
@@ -57,19 +104,17 @@ type MSBuildCompiler() =
     interface IMSBuildCompiler with
         member _.CompileProject(projectPath: string, targets: string[], properties: IDictionary<string, string>) =
             task {
-                let diagnostics = new List<MSBuildDiagnostic>()
+                let logger = new MSBuildDiagnosticsLogger()
 
-                let logger = new ConsoleLogger(LoggerVerbosity.Normal)
-                let buildParameters = new BuildParameters()
-                buildParameters.Loggers <- [| logger |]
+                let buildParameters = BuildParameters()
+                buildParameters.Loggers <- [| logger :> ILogger |]
 
-                let buildRequest = new BuildRequestData(projectPath, properties, null, targets, null)
+                let buildRequest = BuildRequestData(projectPath, properties, null, targets, null)
                 let buildManager = BuildManager.DefaultBuildManager
 
                 try
                     let result = buildManager.Build(buildParameters, buildRequest)
-
-                    return diagnostics.ToArray()
+                    return logger.Diagnostics
                 with
                 | ex ->
                     let diagnostic = {
@@ -78,23 +123,16 @@ type MSBuildCompiler() =
                         Column = 1
                         EndLine = 1
                         EndColumn = 1
-                        Severity = LoggerVerbosity.Quiet
+                        Severity = Severity.Error
                         Code = "MSB0001"
                         Message = ex.Message
                         Project = projectPath
                     }
-                    diagnostics.Add(diagnostic)
-                    return diagnostics.ToArray()
+                    return [| diagnostic |]
             }
 
         member this.CompileTarget(target: MSBuildTarget) =
-            let properties = new Dictionary<string, string>()
-
-            target.Framework |> Option.iter (fun f -> properties.["TargetFramework"] <- f)
-            target.Configuration |> Option.iter (fun c -> properties.["Configuration"] <- c)
-            target.Platform |> Option.iter (fun p -> properties.["Platform"] <- p)
-
-            (this :> IMSBuildCompiler).CompileProject(target.ProjectFile, [| target.TargetName |], properties)
+            (this :> IMSBuildCompiler).CompileProject(target.ProjectFile, target.TargetNames, target.GlobalProperties)
 
 type MSBuildWorkspaceProvider(rootDirectory: string) =
     interface IMSBuildWorkspaceProvider with

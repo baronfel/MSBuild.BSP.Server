@@ -6,10 +6,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="MSBuildDiagnosticsLogger.fs" />
     <Compile Include="MSBuildProviders.fs" />
     <Compile Include="MSBuildBspServer.fs" />
     <Compile Include="Program.fs" />
   </ItemGroup>
+
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Build.Locator" />
@@ -17,6 +19,7 @@
     <PackageReference Include="Microsoft.Build.Framework" ExcludeAssets="runtime" />
     <PackageReference Include="Microsoft.Build.Utilities.Core" ExcludeAssets="runtime" />
     <PackageReference Include="StreamJsonRpc" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
   <ItemGroup>
