@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="BuildServerProtocol/BuildServerProtocol.fsproj" />
+  <Project Path="MSBuild.BSP.Abstractions/MSBuild.BSP.Abstractions.fsproj" />
+  <Project Path="MSBuild.BSP/MSBuild.BSP.fsproj" />
+</Solution>
