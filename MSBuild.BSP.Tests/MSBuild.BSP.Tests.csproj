@@ -1,0 +1,21 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="TUnit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../MSBuild.BSP/MSBuild.BSP.fsproj" 
+      ReferenceOutputAssembly="false"
+      Targets="Publish"
+      AdditionalProperties="_IsPublishing=true"/>
+  </ItemGroup>
+
+</Project>

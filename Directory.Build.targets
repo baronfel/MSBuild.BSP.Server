@@ -1,2 +1,5 @@
 <Project>
+    <PropertyGroup Condition="$(OutputType) == 'Exe'">
+        <RuntimeIdentifiers>win-x64;linux-x64;osx-arm64</RuntimeIdentifiers>
+    </PropertyGroup>
 </Project>
